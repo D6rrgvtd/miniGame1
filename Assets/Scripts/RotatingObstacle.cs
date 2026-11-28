@@ -75,10 +75,10 @@ namespace KTC.Scene.Race
                 knockbackDirection * _knockbackForce
                 + Vector3.up * _upwardForce;
 
-            playerRigidbody.AddForce(
-                knockback,
-                ForceMode.Impulse
-            );
+              playerController.ApplyKnockback(
+              knockback,
+              ConstRace.KNOCKBACK_DURATION
+             );
         }
     }
 }

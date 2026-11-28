@@ -10,6 +10,8 @@ namespace KTC.Scene.Race
     {
         private const float MOVE_SPEED = 6f;
         private const float JUMP_FORCE = 7f;
+        private float _knockbackUntil = 0f;
+        private const float GROUND_NORMAL_THRESHOLD = 0.5f;
 
         private Rigidbody _rigidbody = null;
         private Vector3 _respawnPosition = Vector3.zero;
@@ -41,9 +43,20 @@ namespace KTC.Scene.Race
             }
         }
 
+
         private void FixedUpdate()
         {
-            if (Keyboard.current == null || _isRespawning || _isCleared)
+            if (_isRespawning || _isCleared)
+            {
+                return;
+            }
+
+            if (Time.time < _knockbackUntil)
+            {
+                return;
+            }
+
+            if (Keyboard.current == null)
             {
                 return;
             }
@@ -84,11 +97,12 @@ namespace KTC.Scene.Race
             _rigidbody.linearVelocity = velocity;
         }
 
+
         private void OnCollisionStay(Collision collision)
         {
             foreach (ContactPoint contact in collision.contacts)
             {
-                if (contact.normal.y > 0.5f)
+                if(contact.normal.y > GROUND_NORMAL_THRESHOLD)
                 {
                     _isGrounded = true;
                     return;
@@ -103,7 +117,7 @@ namespace KTC.Scene.Race
 
         private void OnTriggerEnter(Collider other)
         {
-            if (other.gameObject.name == "FallZone" && !_isRespawning)
+            if (other.gameObject.name == ConstRace.FALL_ZONE_NAME && !_isRespawning)
             {
                 StartCoroutine(RespawnAsync());
             }
@@ -140,6 +154,21 @@ namespace KTC.Scene.Race
 
             _rigidbody.linearVelocity = Vector3.zero;
             _rigidbody.angularVelocity = Vector3.zero;
+        }
+
+        public void ApplyKnockback(Vector3 force, float duration)
+        {
+            if (_isRespawning || _isCleared)
+            {
+                return;
+            }
+
+            _knockbackUntil = Time.time + duration;
+
+            _rigidbody.AddForce(
+                force,
+                ForceMode.Impulse
+            );
         }
     }
 }
