@@ -1,12 +1,12 @@
-
 using System.Collections;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace KTC.Scene.Race
 {
     [RequireComponent(typeof(Rigidbody))]
-    public class PlayerController : MonoBehaviour
+    public class PlayerController : NetworkBehaviour
     {
         private const float MOVE_SPEED = 6f;
         private const float JUMP_FORCE = 7f;
@@ -22,12 +22,22 @@ namespace KTC.Scene.Race
         private void Awake()
         {
             _rigidbody = GetComponent<Rigidbody>();
+        }
+
+        public override void OnNetworkSpawn()
+        {
             _respawnPosition = transform.position;
+
+            // 他人のキャラクターは物理演算をオフにし、ネットワークからの位置同期に任せる
+            if (!IsOwner)
+            {
+                _rigidbody.isKinematic = true;
+            }
         }
 
         private void Update()
         {
-            if (Keyboard.current == null || _isRespawning || _isCleared)
+            if (!IsOwner || Keyboard.current == null || _isRespawning || _isCleared)
             {
                 return;
             }
@@ -43,10 +53,9 @@ namespace KTC.Scene.Race
             }
         }
 
-
         private void FixedUpdate()
         {
-            if (_isRespawning || _isCleared)
+            if (!IsOwner || _isRespawning || _isCleared)
             {
                 return;
             }
@@ -64,25 +73,10 @@ namespace KTC.Scene.Race
             float horizontal = 0f;
             float vertical = 0f;
 
-            if (Keyboard.current.aKey.isPressed)
-            {
-                horizontal -= 1f;
-            }
-
-            if (Keyboard.current.dKey.isPressed)
-            {
-                horizontal += 1f;
-            }
-
-            if (Keyboard.current.sKey.isPressed)
-            {
-                vertical -= 1f;
-            }
-
-            if (Keyboard.current.wKey.isPressed)
-            {
-                vertical += 1f;
-            }
+            if (Keyboard.current.aKey.isPressed) horizontal -= 1f;
+            if (Keyboard.current.dKey.isPressed) horizontal += 1f;
+            if (Keyboard.current.sKey.isPressed) vertical -= 1f;
+            if (Keyboard.current.wKey.isPressed) vertical += 1f;
 
             Vector3 movement = new Vector3(
                 horizontal,
@@ -97,12 +91,13 @@ namespace KTC.Scene.Race
             _rigidbody.linearVelocity = velocity;
         }
 
-
         private void OnCollisionStay(Collision collision)
         {
+            if (!IsOwner) return;
+
             foreach (ContactPoint contact in collision.contacts)
             {
-                if(contact.normal.y > GROUND_NORMAL_THRESHOLD)
+                if (contact.normal.y > GROUND_NORMAL_THRESHOLD)
                 {
                     _isGrounded = true;
                     return;
@@ -112,11 +107,14 @@ namespace KTC.Scene.Race
 
         private void OnCollisionExit(Collision collision)
         {
+            if (!IsOwner) return;
             _isGrounded = false;
         }
 
         private void OnTriggerEnter(Collider other)
         {
+            if (!IsOwner) return;
+
             if (other.gameObject.name == ConstRace.FALL_ZONE_NAME && !_isRespawning)
             {
                 StartCoroutine(RespawnAsync());
@@ -141,6 +139,8 @@ namespace KTC.Scene.Race
 
         public void SetCheckpoint(Vector3 checkpointPosition)
         {
+            if (!IsOwner) return;
+
             _respawnPosition = new Vector3(
                 checkpointPosition.x,
                 ConstRace.RESPAWN_HEIGHT,
@@ -150,6 +150,8 @@ namespace KTC.Scene.Race
 
         public void CompleteRace()
         {
+            if (!IsOwner) return;
+
             _isCleared = true;
 
             _rigidbody.linearVelocity = Vector3.zero;
@@ -158,7 +160,7 @@ namespace KTC.Scene.Race
 
         public void ApplyKnockback(Vector3 force, float duration)
         {
-            if (_isRespawning || _isCleared)
+            if (!IsOwner || _isRespawning || _isCleared)
             {
                 return;
             }
