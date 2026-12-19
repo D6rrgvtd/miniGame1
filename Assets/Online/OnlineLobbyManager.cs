@@ -1,10 +1,9 @@
 
 using System;
+using System.Collections.Generic;
 using Unity.Services.Authentication;
 using Unity.Services.Multiplayer;
 using UnityEngine;
-using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace KTC.Online
 {
@@ -12,10 +11,13 @@ namespace KTC.Online
     {
         private const int UI_FONT_SIZE = 24;
         private const int BUTTON_HEIGHT = 50;
+        private const int PLAYER_ID_DISPLAY_LENGTH = 8;
+
         private const float UI_WIDTH = 400f;
         private const float UI_HEIGHT = 500f;
         private const float FIELD_WIDTH = 250f;
         private const float UI_SPACE = 10f;
+        private const float UI_BUTTON_HEIGHT = 50f;
 
         private const string TITLE_MESSAGE = "ONLINE ROOM";
         private const string CREATE_MESSAGE = "Create Room";
@@ -23,16 +25,27 @@ namespace KTC.Online
         private const string CODE_MESSAGE = "Room Code";
         private const string WAITING_MESSAGE = "Waiting...";
         private const string PROCESSING_MESSAGE = "Processing...";
+        private const string ROOM_CREATED_MESSAGE = "Room created!";
+        private const string ROOM_JOINED_MESSAGE = "Room joined!";
+        private const string ROOM_CREATED_LOG_FORMAT =
+            "Room created. Code: {0}";
+        private const string ROOM_JOINED_LOG_MESSAGE =
+            "Successfully joined the room.";
 
-        private const string PLAYER_COUNT_FORMAT = "Players: {0} / {1}";
-        private const string PLAYER_FORMAT = "Player {0}: {1}";
-        private const string EMPTY_FORMAT = "Player {0}: Empty";
+        private const string PLAYER_COUNT_FORMAT =
+            "Players: {0} / {1}";
+        private const string PLAYER_FORMAT =
+            "Player {0}: {1}";
+        private const string EMPTY_FORMAT =
+            "Player {0}: Empty";
 
         private ISession _session = null;
         private string _joinCode = string.Empty;
         private string _statusMessage = WAITING_MESSAGE;
+
         private bool _isProcessing = false;
         private bool _isReady = false;
+
         private void OnGUI()
         {
             GUILayout.BeginArea(
@@ -83,6 +96,18 @@ namespace KTC.Online
             GUILayout.Space(UI_SPACE);
             GUILayout.Label(_statusMessage);
 
+            if (_session != null)
+            {
+                if (_session.IsHost)
+                {
+                    GUILayout.Label(ConstOnline.HOST_MESSAGE);
+                }
+                else
+                {
+                    GUILayout.Label(ConstOnline.CLIENT_MESSAGE);
+                }
+            }
+
             DrawPlayerList();
 
             GUILayout.EndArea();
@@ -116,10 +141,10 @@ namespace KTC.Online
                     );
 
                 _joinCode = _session.Code;
-                _statusMessage = "Room created!";
+                _statusMessage = ROOM_CREATED_MESSAGE;
 
                 Debug.LogFormat(
-                    "Room created. Code: {0}",
+                    ROOM_CREATED_LOG_FORMAT,
                     _session.Code
                 );
             }
@@ -161,9 +186,9 @@ namespace KTC.Online
                         _joinCode.Trim()
                     );
 
-                _statusMessage = "Room joined!";
+                _statusMessage = ROOM_JOINED_MESSAGE;
 
-                Debug.Log("Successfully joined the room.");
+                Debug.Log(ROOM_JOINED_LOG_MESSAGE);
             }
             catch (Exception exception)
             {
@@ -185,25 +210,44 @@ namespace KTC.Online
 
             GUILayout.Space(UI_SPACE);
 
-            GUILayout.Label(
-                string.Format(
-                    PLAYER_COUNT_FORMAT,
-                    _session.Players.Count,
-                    ConstOnline.MAX_PLAYERS
-                )
-            );
-
+            int readyCount = 0;
             int playerNumber = 1;
 
             foreach (IReadOnlyPlayer player in _session.Players)
             {
+                string playerId = player.Id;
+
+                if (playerId.Length > PLAYER_ID_DISPLAY_LENGTH)
+                {
+                    playerId = playerId.Substring(
+                        0,
+                        PLAYER_ID_DISPLAY_LENGTH
+                    );
+                }
+
+                string readyStatus = ConstOnline.NOT_READY_MESSAGE;
+
+                if (player.Properties.TryGetValue(
+                    ConstOnline.READY_PROPERTY_KEY,
+                    out PlayerProperty readyProperty
+                ))
+                {
+                    if (readyProperty.Value == ConstOnline.READY_TRUE_VALUE)
+                    {
+                        readyStatus = ConstOnline.READY_MESSAGE;
+                        readyCount++;
+                    }
+                }
+
                 GUILayout.Label(
                     string.Format(
                         PLAYER_FORMAT,
                         playerNumber,
-                        player.Id
+                        playerId
                     )
                 );
+
+                GUILayout.Label(readyStatus);
 
                 playerNumber++;
             }
@@ -219,8 +263,25 @@ namespace KTC.Online
 
                 playerNumber++;
             }
+
+            GUILayout.Space(UI_SPACE);
+
+            GUILayout.Label(
+                string.Format(
+                    ConstOnline.READY_COUNT_FORMAT,
+                    readyCount,
+                    ConstOnline.MAX_PLAYERS
+                )
+            );
+
+            if (readyCount == ConstOnline.MAX_PLAYERS &&
+                _session.Players.Count == ConstOnline.MAX_PLAYERS)
+            {
+                GUILayout.Label(ConstOnline.ALL_READY_MESSAGE);
+            }
         }
-        private async Task SetReadyAsync(bool isReady)
+
+        private async void SetReadyAsync(bool isReady)
         {
             if (_session == null || _isProcessing)
             {
@@ -238,13 +299,14 @@ namespace KTC.Online
                 Dictionary<string, PlayerProperty> properties =
                     new Dictionary<string, PlayerProperty>
                     {
-                {
-                    ConstOnline.READY_PROPERTY_KEY,
-                    new PlayerProperty(
-                             value: readyValue,
-                             visibility: VisibilityPropertyOptions.Member
-                             )
-                }
+                        {
+                            ConstOnline.READY_PROPERTY_KEY,
+                            new PlayerProperty(
+                                value: readyValue,
+                                visibility:
+                                    VisibilityPropertyOptions.Member
+                            )
+                        }
                     };
 
                 _session.CurrentPlayer.SetProperties(properties);
